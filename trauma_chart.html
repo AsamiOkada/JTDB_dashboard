@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>外傷データ集計</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    html { scroll-behavior: smooth; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      background: linear-gradient(155deg, #f0f6ff 0%, #f5fbf5 55%, #fff8f2 100%);
+      min-height: 100vh;
+      padding: 36px 24px 80px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 36px;
+    }
+
+    /* ===== カード共通 ===== */
+    .card {
+      background: white;
+      border-radius: 22px;
+      box-shadow: 0 6px 32px rgba(0,0,0,0.08);
+      padding: 36px 48px 36px;
+      max-width: 1120px;
+      width: 100%;
+    }
+
+    /* ===== セクション見出し ===== */
+    .sec-h2 {
+      font-size: 1.1rem; color: #2a4a6c;
+      margin-bottom: 22px; padding-bottom: 10px;
+      border-bottom: 2px solid rgba(0,0,0,0.07);
+      letter-spacing: 0.02em;
+    }
+
+    h1 { font-size: 1.25rem; color: #2a4a6c; margin-bottom: 4px; letter-spacing: 0.03em; }
+    .subtitle { font-size: 0.82rem; color: #aaa; margin-bottom: 24px; }
+
+    .btn-row {
+      display: flex; gap: 10px; margin-bottom: 28px;
+      flex-wrap: wrap; align-items: center;
+    }
+    .btn-row > span { font-size: 0.8rem; color: #bbb; }
+
+    .toggle-btn {
+      padding: 7px 18px; font-size: 0.85rem; font-family: inherit;
+      border-radius: 999px; border: 2px solid #dde8f0;
+      background: white; color: #777; cursor: pointer;
+      transition: all 0.18s; font-weight: 600;
+    }
+    .toggle-btn:hover { border-color: #b8d4ec; color: #3a6a9a; }
+    .toggle-btn.on-sex  { background: #a0c8e8; border-color: #a0c8e8; color: white; }
+    .toggle-btn.on-age  { background: #88c8a4; border-color: #88c8a4; color: white; }
+    .toggle-btn.on-mech { background: #c0aae0; border-color: #c0aae0; color: white; }
+    .toggle-btn.on-mort { background: #e8a0a0; border-color: #e8a0a0; color: white; }
+
+    .chart-wrap { position: relative; height: 460px; }
+
+    .legend {
+      display: flex; gap: 14px; justify-content: center;
+      margin-top: 16px; flex-wrap: wrap; min-height: 22px;
+    }
+    .legend-item {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 0.78rem; color: #666;
+    }
+    .legend-dot { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
+    .legend-dot.circle { border-radius: 50%; }
+    .legend-item.hidden { display: none; }
+
+    /* ===== メカニズムグリッド ===== */
+    .grid-wrap {
+      /* ホバー拡大がカード端にはみ出さないようバッファ */
+      padding: 12px 8px;
+      margin: -12px -8px;
+      overflow: visible;
+    }
+    .mech-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 680px) { .mech-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .mech-card {
+      background: #f4f8fd;
+      border-radius: 16px;
+      border: 1px solid #e4edf6;
+      padding: 18px 20px 14px;
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+      position: relative;
+      z-index: 0;
+    }
+    .mech-card:hover {
+      transform: scale(1.09);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.14);
+      z-index: 10;
+    }
+    .mech-name  { font-size: 0.8rem; font-weight: 700; color: #2a4a6c; margin-bottom: 2px; }
+    .mech-meta  { font-size: 0.7rem; color: #bbb; margin-bottom: 10px; }
+    .mech-chart-wrap { position: relative; height: 165px; }
+
+    /* ===== 患者背景ダッシュボード ===== */
+    .dash-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 680px) { .dash-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .dash-card {
+      background: #f4f8fd;
+      border-radius: 16px;
+      border: 1px solid #e4edf6;
+      padding: 14px 16px 12px;
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+      position: relative;
+      z-index: 0;
+    }
+    .dash-card:hover {
+      transform: scale(1.06);
+      box-shadow: 0 10px 36px rgba(0,0,0,0.13);
+      z-index: 10;
+    }
+    .dash-title {
+      font-size: 0.77rem;
+      font-weight: 700;
+      color: #2a4a6c;
+      margin-bottom: 10px;
+    }
+    .dash-chart-wrap { position: relative; height: 190px; }
+    .toggle-btn.on-dash { background: #3a5c7e; border-color: #3a5c7e; color: white; }
+
+    /* ===== 目次 ===== */
+    #toc {
+      background: white;
+      border-radius: 18px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.07);
+      padding: 20px 48px;
+      max-width: 1120px;
+      width: 100%;
+    }
+    #toc h3 {
+      font-size: 0.82rem; color: #aaa; font-weight: 600;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    #toc ul {
+      display: flex; flex-wrap: wrap; gap: 10px 24px;
+      list-style: none; padding: 0;
+    }
+    #toc ul li a {
+      font-size: 0.88rem; color: #3a5c7e; font-weight: 600;
+      text-decoration: none;
+      padding: 4px 0;
+      border-bottom: 2px solid transparent;
+      transition: border-color 0.15s;
+    }
+    #toc ul li a:hover { border-bottom-color: #a0c8e8; }
+    #toc ul li::before {
+      content: counter(toc-counter) ". ";
+      counter-increment: toc-counter;
+      color: #b8ccd8; font-weight: 700; font-size: 0.8rem;
+    }
+    #toc ul { counter-reset: toc-counter; }
+  </style>
+</head>
+<body>
+
+  <!-- ========== 目次 ========== -->
+  <nav id="toc">
+    <h3>目次</h3>
+    <ul>
+      <li><a href="#sec-main">年次搬送件数</a></li>
+      <li><a href="#sec-mech">受傷メカニズム別搬送件数</a></li>
+      <li><a href="#sec-oe">病院別 OE ratio</a></li>
+      <li><a href="#sec-baseline">患者背景 比較</a></li>
+    </ul>
+  </nav>
+
+  <!-- ========== メインカード ========== -->
+  <div class="card" id="sec-main">
+    <h1>年次搬送件数</h1>
+    <p class="subtitle">synthetic trauma data — N = 3,000　/　2020–2025年</p>
+
+    <div class="btn-row">
+      <span>表示切替：</span>
+      <button class="toggle-btn" id="btnSex"  onclick="toggle('sex')">性別</button>
+      <button class="toggle-btn" id="btnAge"  onclick="toggle('age')">平均年齢</button>
+      <button class="toggle-btn" id="btnMech" onclick="toggle('mech')">受傷メカニズム</button>
+      <button class="toggle-btn" id="btnMort" onclick="toggle('mort')">死亡率</button>
+    </div>
+
+    <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+
+    <div class="legend" id="legend">
+      <div class="legend-item" id="leg-n">
+        <div class="legend-dot" style="background:#5b9bd5;"></div>搬送件数 (n)
+      </div>
+      <div class="legend-item hidden" id="leg-male">
+        <div class="legend-dot" style="background:#5b9bd5;"></div>Male
+      </div>
+      <div class="legend-item hidden" id="leg-female">
+        <div class="legend-dot" style="background:#f08080;"></div>Female
+      </div>
+      <div class="legend-item hidden" id="leg-age">
+        <div class="legend-dot circle" style="background:#50a064;"></div>平均年齢
+      </div>
+      <div class="legend-item hidden" id="leg-traffic">
+        <div class="legend-dot circle" style="background:#e06c3a;"></div>Traffic accident
+      </div>
+      <div class="legend-item hidden" id="leg-fallh">
+        <div class="legend-dot circle" style="background:#e8b84b;"></div>Fall (height)
+      </div>
+      <div class="legend-item hidden" id="leg-falls">
+        <div class="legend-dot circle" style="background:#9b7fd5;"></div>Fall (same level)
+      </div>
+      <div class="legend-item hidden" id="leg-work">
+        <div class="legend-dot circle" style="background:#5bc4d5;"></div>Work-related
+      </div>
+      <div class="legend-item hidden" id="leg-self">
+        <div class="legend-dot circle" style="background:#d55b7f;"></div>Self-harm
+      </div>
+      <div class="legend-item hidden" id="leg-assault">
+        <div class="legend-dot circle" style="background:#a0a0a0;"></div>Assault
+      </div>
+      <div class="legend-item hidden" id="leg-other">
+        <div class="legend-dot circle" style="background:#c8b090;"></div>Other
+      </div>
+      <div class="legend-item hidden" id="leg-mort">
+        <div class="legend-dot circle" style="background:#d94f4f;"></div>死亡率 (%)
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== メカニズムセクション ========== -->
+  <div class="card" id="sec-mech">
+    <h2 class="sec-h2">受傷メカニズム別搬送件数</h2>
+    <div class="grid-wrap">
+      <div class="mech-grid" id="mechGrid"></div>
+    </div>
+  </div>
+
+  <!-- ========== Forest Plot セクション ========== -->
+  <div class="card" id="sec-oe">
+    <h2 class="sec-h2">病院別 OE ratio</h2>
+    <svg id="forestSVG" viewBox="0 0 760 210"
+         style="width:100%; height:auto; display:block; overflow:visible;
+                font-family:'Hiragino Sans',sans-serif;"></svg>
+  </div>
+
+  <!-- ========== 患者背景セクション ========== -->
+  <div class="card" id="sec-baseline">
+    <h2 class="sec-h2">患者背景　比較</h2>
+    <div class="btn-row">
+      <span>表示：</span>
+      <button class="toggle-btn on-dash" id="dbtn-Overall"   onclick="updateDash('Overall')">全症例</button>
+      <button class="toggle-btn"         id="dbtn-HospA"     onclick="updateDash('Hospital A')">Hospital A</button>
+      <button class="toggle-btn"         id="dbtn-HospB"     onclick="updateDash('Hospital B')">Hospital B</button>
+      <button class="toggle-btn"         id="dbtn-HospC"     onclick="updateDash('Hospital C')">Hospital C</button>
+    </div>
+    <div class="grid-wrap">
+    <div class="dash-grid">
+      <div class="dash-card">
+        <div class="dash-title">Age（歳）</div>
+        <svg id="violinSVG" viewBox="0 0 200 195" style="width:100%;height:auto;display:block;"></svg>
+      </div>
+      <div class="dash-card">
+        <div class="dash-title">Sex</div>
+        <div class="dash-chart-wrap"><canvas id="dSexChart"></canvas></div>
+      </div>
+      <div class="dash-card">
+        <div class="dash-title">Time to Treatment（分）</div>
+        <svg id="boxSVG" viewBox="0 0 200 140" style="width:100%;height:auto;display:block;"></svg>
+      </div>
+      <div class="dash-card">
+        <div class="dash-title">Outcome</div>
+        <div class="dash-chart-wrap"><canvas id="dOutcomeChart"></canvas></div>
+      </div>
+      <div class="dash-card">
+        <div class="dash-title">Injury Mechanism</div>
+        <div class="dash-chart-wrap"><canvas id="dMechChart"></canvas></div>
+      </div>
+      <div class="dash-card">
+        <div class="dash-title">Severity Score</div>
+        <div class="dash-chart-wrap"><canvas id="dSevChart"></canvas></div>
+      </div>
+    </div>
+    </div><!-- /grid-wrap -->
+  </div>
+
+  <!-- ========== スクリプト ========== -->
+  <script>
+    /* ── データ ── */
+    const years   = [2020, 2021, 2022, 2023, 2024, 2025];
+    const male    = [241, 286, 371, 390, 395, 435];
+    const female  = [94,  122, 132, 165, 194, 175];
+    const total   = years.map((_, i) => male[i] + female[i]);
+    const meanAge     = [69.4, 70.8, 69.8, 69.6, 69.7, 69.7];
+    const mortalityRate = [3.9, 5.4, 4.0, 4.0, 1.5, 4.1];
+
+    const mechData = {
+      'Traffic accident':  [97,  108, 143, 155, 149, 178],
+      'Fall (height)':     [88,  90,  113, 121, 134, 115],
+      'Fall (same level)': [61,  76,  79,  96,  108, 115],
+      'Work-related':      [30,  59,  59,  65,  80,  84 ],
+      'Self-harm':         [26,  35,  40,  51,  58,  53 ],
+      'Assault':           [13,  22,  44,  36,  31,  38 ],
+      'Other':             [20,  18,  25,  31,  29,  27 ],
+    };
+    const mechOrder = ['Traffic accident','Fall (height)','Fall (same level)',
+                       'Work-related','Self-harm','Assault','Other'];
+    const mechColors = {
+      'Traffic accident':  'rgba(240,160,110,1)',
+      'Fall (height)':     'rgba(245,210,110,1)',
+      'Fall (same level)': 'rgba(185,162,228,1)',
+      'Work-related':      'rgba(135,210,220,1)',
+      'Self-harm':         'rgba(235,145,170,1)',
+      'Assault':           'rgba(185,185,190,1)',
+      'Other':             'rgba(215,198,168,1)',
+    };
+
+    /* ── イージング ── */
+    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+    /* ── アニメーション共通: progressKey を 0→1 で進める ── */
+    function runClipAnim(chart, progressKey, duration) {
+      chart[progressKey] = 0;
+      const start = performance.now();
+      (function frame(now) {
+        chart[progressKey] = Math.min((now - start) / duration, 1);
+        chart.draw();
+        if (chart[progressKey] < 1) requestAnimationFrame(frame);
+      })(performance.now());
+    }
+
+    /* ── プラグイン: メインチャートの line dataset だけ左→右クリップ ── */
+    const mainLineClipPlugin = {
+      id: 'mainLineClip',
+      beforeDatasetDraw(chart, args) {
+        const ds = chart.data.datasets[args.index];
+        if (ds.type !== 'line') return;
+        const p = chart._lineP ?? 1;
+        if (p >= 1) return;
+        const { ctx, chartArea: ca } = chart;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(ca.left - 20, ca.top - 20,
+                 (ca.right - ca.left + 30) * easeOutCubic(p),
+                 ca.bottom - ca.top + 40);
+        ctx.clip();
+      },
+      afterDatasetDraw(chart, args) {
+        const ds = chart.data.datasets[args.index];
+        if (ds.type !== 'line') return;
+        const p = chart._lineP ?? 1;
+        if (p >= 1) return;
+        chart.ctx.restore();
+      },
+    };
+
+    /* ── プラグイン: メカニズム小チャート全体を左→右クリップ ── */
+    const mechClipPlugin = {
+      id: 'mechClip',
+      beforeDraw(chart) {
+        const p = chart._clipP ?? 1;
+        if (p >= 1) return;
+        const { ctx, chartArea: ca } = chart;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0,
+                 ca.left + (ca.right - ca.left) * easeOutCubic(p) + 12,
+                 chart.height);
+        ctx.clip();
+      },
+      afterDraw(chart) {
+        const p = chart._clipP ?? 1;
+        if (p >= 1) return;
+        chart.ctx.restore();
+      },
+    };
+
+    /* ── n数ラベルプラグイン ── */
+    Chart.register({
+      id: 'nLabels',
+      afterDatasetsDraw(chart) {
+        if (chart.canvas.id !== 'mainChart') return;
+        const { ctx } = chart;
+        // bar datasets の中で最後（最上段）を探す
+        let topMeta = null;
+        for (let i = chart.data.datasets.length - 1; i >= 0; i--) {
+          if ((chart.data.datasets[i].type || 'bar') === 'bar') {
+            topMeta = chart.getDatasetMeta(i); break;
+          }
+        }
+        if (!topMeta) return;
+        ctx.save();
+        ctx.font = 'bold 12px "Hiragino Sans", sans-serif';
+        ctx.fillStyle = '#555'; ctx.textAlign = 'center';
+        topMeta.data.forEach((bar, i) => ctx.fillText('n=' + total[i], bar.x, bar.y - 8));
+        ctx.restore();
+      },
+    });
+
+    /* ══════════════════════════════════════
+       メインチャート
+    ══════════════════════════════════════ */
+    const state = { sex: false, age: false, mech: false, mort: false };
+
+    function buildDatasets() {
+      const ds = [];
+
+      if (state.sex) {
+        ds.push({
+          label: 'Male', type: 'bar', data: male, stack: 'main',
+          backgroundColor: 'rgba(140,190,225,0.80)', borderColor: 'rgba(140,190,225,1)',
+          borderWidth: 1.5,
+          borderRadius: { topLeft: 0, topRight: 0, bottomLeft: 6, bottomRight: 6 },
+          borderSkipped: 'bottom',
+        });
+        ds.push({
+          label: 'Female', type: 'bar', data: female, stack: 'main',
+          backgroundColor: 'rgba(245,170,170,0.80)', borderColor: 'rgba(245,170,170,1)',
+          borderWidth: 1.5,
+          borderRadius: { topLeft: 6, topRight: 6, bottomLeft: 0, bottomRight: 0 },
+          borderSkipped: 'bottom',
+        });
+      } else {
+        ds.push({
+          label: '搬送件数', type: 'bar', data: total, stack: 'main',
+          backgroundColor: 'rgba(140,190,225,0.75)', borderColor: 'rgba(140,190,225,1)',
+          borderWidth: 1.5, borderRadius: 6, borderSkipped: 'bottom',
+        });
+      }
+
+      if (state.age) {
+        ds.push({
+          label: '平均年齢', type: 'line', data: meanAge, yAxisID: 'yAge',
+          borderColor: 'rgba(120,192,148,1)', backgroundColor: 'rgba(120,192,148,0.08)',
+          borderWidth: 2.5, pointRadius: 6,
+          pointBackgroundColor: 'white', pointBorderColor: 'rgba(120,192,148,1)', pointBorderWidth: 2.5,
+          fill: false, tension: 0.35, order: 0,
+        });
+      }
+
+      if (state.mech) {
+        mechOrder.forEach(name => ds.push({
+          label: name, type: 'line', data: mechData[name], yAxisID: 'yMech',
+          borderColor: mechColors[name],
+          backgroundColor: mechColors[name].replace(',1)', ',0.07)'),
+          borderWidth: 2, pointRadius: 5,
+          pointBackgroundColor: 'white', pointBorderColor: mechColors[name], pointBorderWidth: 2,
+          fill: false, tension: 0.35, order: 0,
+        }));
+      }
+
+      if (state.mort) {
+        ds.push({
+          label: '死亡率', type: 'line', data: mortalityRate, yAxisID: 'yMort',
+          borderColor: 'rgba(228,138,138,1)',
+          backgroundColor: 'rgba(228,138,138,0.08)',
+          borderWidth: 2.5, pointRadius: 6,
+          pointBackgroundColor: 'white', pointBorderColor: 'rgba(228,138,138,1)', pointBorderWidth: 2.5,
+          borderDash: [6, 3],
+          fill: false, tension: 0.35, order: 0,
+        });
+      }
+
+      return ds;
+    }
+
+    function buildScales() {
+      const scales = {
+        x: {
+          stacked: true, grid: { display: false },
+          ticks: { font: { size: 13 }, color: '#555' },
+        },
+        y: {
+          stacked: true, beginAtZero: true, max: 750,
+          grid: { color: 'rgba(0,0,0,0.06)' },
+          ticks: { font: { size: 12 }, color: '#888', stepSize: 100 },
+          title: { display: true, text: '搬送件数（件）', font: { size: 12 }, color: '#888' },
+        },
+      };
+      if (state.age) {
+        scales.yAge = {
+          type: 'linear', position: 'right', min: 60, max: 80,
+          grid: { display: false },
+          ticks: { font: { size: 12 }, color: 'rgba(120,192,148,0.9)', callback: v => v + '歳' },
+          title: {
+            display: !state.mech, text: '平均年齢（歳）',
+            font: { size: 12 }, color: 'rgba(120,192,148,0.9)',
+          },
+        };
+      }
+      if (state.mech) {
+        scales.yMech = {
+          type: 'linear', position: 'right', min: 0, max: 220,
+          grid: { display: false },
+          ticks: { font: { size: 12 }, color: 'rgba(185,162,228,0.9)', stepSize: 50 },
+          title: {
+            display: true, text: '受傷メカニズム別件数',
+            font: { size: 12 }, color: 'rgba(185,162,228,0.9)',
+          },
+        };
+      }
+      if (state.mort) {
+        scales.yMort = {
+          type: 'linear', position: 'right', min: 0, max: 10,
+          grid: { display: false },
+          ticks: {
+            font: { size: 12 }, color: 'rgba(228,138,138,0.9)',
+            callback: v => v + '%',
+          },
+          title: {
+            display: true, text: '死亡率（%）',
+            font: { size: 12 }, color: 'rgba(228,138,138,0.9)',
+          },
+        };
+      }
+      return scales;
+    }
+
+    const mainChart = new Chart(
+      document.getElementById('mainChart').getContext('2d'),
+      {
+        type: 'bar',
+        data: { labels: years.map(y => y + '年'), datasets: buildDatasets() },
+        options: {
+          animation: {
+            duration: 1000, easing: 'easeOutBounce',
+            delay(ctx) {
+              return (ctx.type === 'data' && ctx.datasetIndex === 0) ? ctx.dataIndex * 90 : 0;
+            },
+          },
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              mode: 'index', intersect: false,
+              callbacks: {
+                title: items => items[0]?.label + ' 搬送データ',
+                label(item) {
+                  const { label, raw, yAxisID } = item.dataset;
+                  const i = item.dataIndex;
+                  if (label === '平均年齢') return '平均年齢: ' + raw + ' 歳';
+                  if (label === '死亡率')  return '死亡率: ' + item.raw + '%';
+                  if (yAxisID === 'yMech') return label + ': ' + item.raw + '件';
+                  if (label === 'Male')   return 'Male: ' + item.raw + ' (' + Math.round(male[i]/total[i]*100) + '%)';
+                  if (label === 'Female') return 'Female: ' + item.raw + ' (' + Math.round(female[i]/total[i]*100) + '%)';
+                  return '搬送件数: ' + item.raw + '件';
+                },
+              },
+              padding: 12, backgroundColor: 'rgba(30,40,60,0.88)',
+              titleFont: { size: 13 }, bodyFont: { size: 12, family: 'monospace' },
+            },
+          },
+          scales: buildScales(),
+        },
+        plugins: [mainLineClipPlugin],
+      }
+    );
+    mainChart._lineP = 1; // 初期はbar onlyなのでclip不要
+
+    function updateLegend() {
+      document.getElementById('leg-n').classList.toggle('hidden', state.sex);
+      document.getElementById('leg-male').classList.toggle('hidden', !state.sex);
+      document.getElementById('leg-female').classList.toggle('hidden', !state.sex);
+      document.getElementById('leg-age').classList.toggle('hidden', !state.age);
+      ['traffic','fallh','falls','work','self','assault','other'].forEach(id =>
+        document.getElementById('leg-' + id).classList.toggle('hidden', !state.mech));
+      document.getElementById('leg-mort').classList.toggle('hidden', !state.mort);
+    }
+
+    function toggle(type) {
+      state[type] = !state[type];
+
+      const btnClass = { sex: 'on-sex', age: 'on-age', mech: 'on-mech', mort: 'on-mort' };
+      document.getElementById({ sex:'btnSex', age:'btnAge', mech:'btnMech', mort:'btnMort' }[type])
+              .classList.toggle(btnClass[type], state[type]);
+
+      mainChart.data.datasets = buildDatasets();
+      mainChart.options.scales = buildScales();
+      mainChart.options.animation = false; // バーはアニメなし
+
+      const addingLines = state[type] && (type === 'age' || type === 'mech' || type === 'mort');
+
+      if (addingLines) {
+        mainChart.update('none');                      // バーは即時更新
+        runClipAnim(mainChart, '_lineP', 900);         // ラインだけ左→右
+      } else {
+        mainChart._lineP = (state.age || state.mech) ? 1 : 1;
+        mainChart.update('none');
+      }
+
+      updateLegend();
+    }
+
+    /* ══════════════════════════════════════
+       メカニズム個別チャート
+    ══════════════════════════════════════ */
+    const mechGrid = document.getElementById('mechGrid');
+
+    mechOrder.forEach(name => {
+      const n = mechData[name].reduce((a,b) => a+b, 0);
+      const color = mechColors[name];
+      const card = document.createElement('div');
+      card.className = 'mech-card';
+      card.innerHTML = `
+        <div class="mech-name">${name}</div>
+        <div class="mech-meta">計 ${n}件　/　2020–2025</div>
+        <div class="mech-chart-wrap">
+          <canvas data-mech="${name}"></canvas>
+        </div>`;
+      mechGrid.appendChild(card);
+    });
+
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const canvas = entry.target;
+        if (canvas.dataset.ready) return;
+        canvas.dataset.ready = '1';
+        io.unobserve(canvas);
+
+        const name  = canvas.dataset.mech;
+        const color = mechColors[name];
+        const c = new Chart(canvas.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: years.map(y => y + '年'),
+            datasets: [{
+              label: name, data: mechData[name],
+              borderColor: color,
+              backgroundColor: color.replace(',1)', ',0.13)'),
+              fill: true, tension: 0.4, borderWidth: 2.5,
+              pointRadius: 5, pointBackgroundColor: 'white',
+              pointBorderColor: color, pointBorderWidth: 2,
+            }],
+          },
+          options: {
+            animation: false,
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: { label: item => name + ': ' + item.raw + '件' },
+                padding: 8, backgroundColor: 'rgba(30,40,60,0.85)',
+              },
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { font: { size: 10 }, color: '#999', maxRotation: 0 },
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: 'rgba(0,0,0,0.05)' },
+                ticks: { font: { size: 10 }, color: '#bbb', maxTicksLimit: 4 },
+              },
+            },
+          },
+          plugins: [mechClipPlugin],
+        });
+
+        c._clipP = 0;
+        runClipAnim(c, '_clipP', 1000);
+      });
+    }, { threshold: 0.25 });
+
+    document.querySelectorAll('#mechGrid canvas').forEach(c => io.observe(c));
+
+    /* ══════════════════════════════════════
+       Forest Plot（病院別 OE ratio）
+    ══════════════════════════════════════ */
+    (function() {
+      const hospitals = [
+        { label:'Hospital A', n:1167, obs:46, exp:45.6, oe:1.01, ciLo:0.74, ciHi:1.35 },
+        { label:'Hospital B', n:1061, obs:38, exp:44.2, oe:0.86, ciLo:0.61, ciHi:1.18 },
+        { label:'Hospital C', n:772,  obs:27, exp:29.6, oe:0.91, ciLo:0.60, ciHi:1.33 },
+      ];
+
+      const plotX0 = 435, plotX1 = 750;
+      const plotW  = plotX1 - plotX0;
+      const xMin = 0.3, xMax = 1.7;
+      const xScale = v => plotX0 + (v - xMin) / (xMax - xMin) * plotW;
+
+      const headerY   = 22;
+      const rowCy     = [60, 98, 136];
+      const separatorY = 154;
+      const axisY     = 165;
+      const legendY   = 196;
+
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.getElementById('forestSVG');
+
+      function mk(tag, attrs, text) {
+        const e = document.createElementNS(NS, tag);
+        Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, String(v)));
+        if (text !== undefined) e.textContent = text;
+        return e;
+      }
+
+      // ヘッダー下線
+      svg.appendChild(mk('line', { x1:0, y1:headerY+6, x2:760, y2:headerY+6,
+        stroke:'#dde3ec', 'stroke-width':'1.5' }));
+
+      // 参照線 OE = 1.0
+      svg.appendChild(mk('line', { x1:xScale(1), y1:headerY+8, x2:xScale(1), y2:separatorY,
+        stroke:'#aaa', 'stroke-width':'1.5', 'stroke-dasharray':'5,4' }));
+
+      // ヘッダーテキスト
+      [
+        [10,         'Hospital',    'start'],
+        [172,        'n',           'middle'],
+        [222,        'Obs',         'middle'],
+        [272,        'Exp',         'middle'],
+        [360,        'OE (95%CI)',  'middle'],
+        [xScale(1.0),'OE ratio',   'middle'],
+      ].forEach(([x, t, a]) => svg.appendChild(mk('text', {
+        x, y:headerY, 'text-anchor':a, 'font-size':'11.5',
+        'font-weight':'700', fill:'#666'
+      }, t)));
+
+      // データ行
+      hospitals.forEach((h, i) => {
+        const cy  = rowCy[i];
+        const col = h.oe >= 1.0 ? '#d94f4f' : '#3ca85a';
+        const dSz = Math.sqrt(h.n) / 9;
+
+        // 行背景
+        svg.appendChild(mk('rect', {
+          x:0, y:cy - 18, width:760, height:36,
+          fill: i % 2 === 0 ? '#f7fafd' : 'white', rx:'4'
+        }));
+
+        // テキスト列
+        [
+          [10,  h.label,                           'start',  '700', '#1a3a5c'],
+          [172, h.n.toLocaleString(),               'middle', '400', '#555'],
+          [222, h.obs,                              'middle', '400', '#555'],
+          [272, h.exp,                              'middle', '400', '#555'],
+          [360, `${h.oe} (${h.ciLo}–${h.ciHi})`,  'middle', '600', col],
+        ].forEach(([x, txt, a, fw, fc]) => svg.appendChild(mk('text', {
+          x, y:cy + 4, 'text-anchor':a, 'font-size':'12',
+          'font-weight':fw, fill:fc
+        }, String(txt))));
+
+        // CI 横線
+        const x1 = xScale(h.ciLo), x2 = xScale(h.ciHi), xM = xScale(h.oe);
+        svg.appendChild(mk('line', { x1, y1:cy, x2, y2:cy,
+          stroke:col, 'stroke-width':'2.5' }));
+
+        // 端キャップ
+        [x1, x2].forEach(cx => svg.appendChild(mk('line', {
+          x1:cx, y1:cy - 7, x2:cx, y2:cy + 7,
+          stroke:col, 'stroke-width':'2'
+        })));
+
+        // ◆ ダイヤモンド（サイズ ∝ √n）
+        svg.appendChild(mk('polygon', {
+          points: `${xM},${cy - dSz} ${xM + dSz},${cy} ${xM},${cy + dSz} ${xM - dSz},${cy}`,
+          fill:col, stroke:'white', 'stroke-width':'1.5'
+        }));
+      });
+
+      // データ行下線
+      svg.appendChild(mk('line', { x1:0, y1:separatorY, x2:760, y2:separatorY,
+        stroke:'#dde3ec', 'stroke-width':'1.5' }));
+
+      // X 軸
+      svg.appendChild(mk('line', { x1:plotX0, y1:axisY, x2:plotX1, y2:axisY,
+        stroke:'#ccc', 'stroke-width':'1.5' }));
+
+      [0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6].forEach(v => {
+        const x = xScale(v);
+        svg.appendChild(mk('line', { x1:x, y1:axisY, x2:x, y2:axisY + 5,
+          stroke:'#bbb', 'stroke-width':'1' }));
+        svg.appendChild(mk('text', { x, y:axisY + 16, 'text-anchor':'middle',
+          'font-size':'10', fill:'#999' }, v.toFixed(1)));
+      });
+
+      // 凡例
+      [
+        ['#d94f4f', 'OE ≥ 1.0（予測より高い）'],
+        ['#3ca85a', 'OE < 1.0（予測より低い）'],
+      ].forEach(([col, label], i) => {
+        const lx = plotX0 + 8 + i * 195;
+        const d  = 6;
+        svg.appendChild(mk('polygon', {
+          points: `${lx},${legendY - d} ${lx + d},${legendY} ${lx},${legendY + d} ${lx - d},${legendY}`,
+          fill:col
+        }));
+        svg.appendChild(mk('text', { x:lx + d + 7, y:legendY + 4,
+          'text-anchor':'start', 'font-size':'10.5', fill:'#666' }, label));
+      });
+    })();
+
+    /* ══════════════════════════════════════
+       患者背景ダッシュボード
+    ══════════════════════════════════════ */
+    (function() {
+      const STATS = {
+        'Overall': {
+          n:3000,
+          age:{ median:70.0, q1:59.8, q3:80.0,
+            hist:[0,0,0,0,0,1,3,3,4,17,12,21,59,45,79,175,150,181,282,189,247,321,223,186,259,140,102,115,58,128],
+            centers:[1.7,5.0,8.3,11.7,15.0,18.3,21.7,25.0,28.3,31.7,35.0,38.3,41.7,45.0,48.3,51.7,55.0,58.3,61.7,65.0,68.3,71.7,75.0,78.3,81.7,85.0,88.3,91.7,95.0,98.3] },
+          severity:{ median:18.0, q1:11.0, q3:27.0,
+            hist:[122,313,400,297,415,377,308,171,166,133,104,62,69,30,14,4,5,6,3,1],
+            centers:[1.9,5.6,9.4,13.1,16.9,20.6,24.4,28.1,31.9,35.6,39.4,43.1,46.9,50.6,54.4,58.1,61.9,65.6,69.4,73.1] },
+          ttt:{ min:0, q1:45, median:45, q3:100, max:200, mean:60.3 },
+          sex:{ Male:2118, Female:882 },
+          outcome:{ Alive:2889, Dead:111 },
+          mechanism:{ 'Traffic accident':830,'Fall (height)':661,'Fall (same level)':535,'Work-related':377,'Self-harm':263,'Assault':184,'Other':150 },
+        },
+        'Hospital A': {
+          n:1167,
+          age:{ median:70.0, q1:59.0, q3:80.0,
+            hist:[0,0,0,0,0,1,0,0,1,9,5,4,22,20,35,76,57,65,124,70,83,123,88,73,97,58,46,48,16,46],
+            centers:[1.7,5.0,8.3,11.7,15.0,18.3,21.7,25.0,28.3,31.7,35.0,38.3,41.7,45.0,48.3,51.7,55.0,58.3,61.7,65.0,68.3,71.7,75.0,78.3,81.7,85.0,88.3,91.7,95.0,98.3] },
+          severity:{ median:18.0, q1:11.0, q3:27.0,
+            hist:[51,117,149,123,161,139,122,65,69,55,40,19,30,13,8,0,2,2,1,1],
+            centers:[1.9,5.6,9.4,13.1,16.9,20.6,24.4,28.1,31.9,35.6,39.4,43.1,46.9,50.6,54.4,58.1,61.9,65.6,69.4,73.1] },
+          ttt:{ min:0, q1:45, median:45, q3:100, max:182, mean:60.6 },
+          sex:{ Male:819, Female:348 },
+          outcome:{ Alive:1121, Dead:46 },
+          mechanism:{ 'Traffic accident':326,'Fall (height)':263,'Fall (same level)':194,'Work-related':140,'Self-harm':115,'Assault':65,'Other':64 },
+        },
+        'Hospital B': {
+          n:1061,
+          age:{ median:71.0, q1:60.0, q3:81.0,
+            hist:[0,0,0,0,0,0,2,1,2,5,4,8,22,13,18,60,46,75,94,64,91,116,71,72,99,54,32,38,27,47],
+            centers:[1.7,5.0,8.3,11.7,15.0,18.3,21.7,25.0,28.3,31.7,35.0,38.3,41.7,45.0,48.3,51.7,55.0,58.3,61.7,65.0,68.3,71.7,75.0,78.3,81.7,85.0,88.3,91.7,95.0,98.3] },
+          severity:{ median:19.0, q1:11.0, q3:27.0,
+            hist:[43,115,140,96,133,143,115,71,51,41,41,25,25,10,4,4,2,1,1,0],
+            centers:[1.9,5.6,9.4,13.1,16.9,20.6,24.4,28.1,31.9,35.6,39.4,43.1,46.9,50.6,54.4,58.1,61.9,65.6,69.4,73.1] },
+          ttt:{ min:35, q1:45, median:45, q3:89, max:194, mean:60.2 },
+          sex:{ Male:752, Female:309 },
+          outcome:{ Alive:1023, Dead:38 },
+          mechanism:{ 'Traffic accident':305,'Fall (height)':224,'Fall (same level)':206,'Work-related':133,'Self-harm':83,'Assault':65,'Other':45 },
+        },
+        'Hospital C': {
+          n:772,
+          age:{ median:69.0, q1:59.0, q3:80.0,
+            hist:[0,0,0,0,0,0,1,2,1,3,3,9,15,12,26,39,47,41,64,55,73,82,64,41,63,28,24,29,15,35],
+            centers:[1.7,5.0,8.3,11.7,15.0,18.3,21.7,25.0,28.3,31.7,35.0,38.3,41.7,45.0,48.3,51.7,55.0,58.3,61.7,65.0,68.3,71.7,75.0,78.3,81.7,85.0,88.3,91.7,95.0,98.3] },
+          severity:{ median:17.0, q1:11.0, q3:26.0,
+            hist:[28,81,111,78,121,95,71,35,46,37,23,18,14,7,2,0,1,3,1,0],
+            centers:[1.9,5.6,9.4,13.1,16.9,20.6,24.4,28.1,31.9,35.6,39.4,43.1,46.9,50.6,54.4,58.1,61.9,65.6,69.4,73.1] },
+          ttt:{ min:34, q1:45, median:45, q3:86.8, max:200, mean:60.1 },
+          sex:{ Male:547, Female:225 },
+          outcome:{ Alive:745, Dead:27 },
+          mechanism:{ 'Traffic accident':199,'Fall (height)':174,'Fall (same level)':135,'Work-related':104,'Self-harm':65,'Assault':54,'Other':41 },
+        },
+      };
+
+      const MECH_ORDER  = ['Traffic accident','Fall (height)','Fall (same level)','Work-related','Self-harm','Assault','Other'];
+      const MECH_LABELS = ['Traffic acc.','Fall (height)','Fall (level)','Work-related','Self-harm','Assault','Other'];
+      const MECH_COLORS = ['#f0a070','#f4cc70','#b8a0e0','#88d0dc','#e898b4','#bebec0','#d8c4a0'];
+      const BTN_MAP = { 'Overall':'dbtn-Overall','Hospital A':'dbtn-HospA','Hospital B':'dbtn-HospB','Hospital C':'dbtn-HospC' };
+
+      const NS = 'http://www.w3.org/2000/svg';
+      function mk(tag, attrs, text) {
+        const e = document.createElementNS(NS, tag);
+        Object.entries(attrs).forEach(([k,v]) => e.setAttribute(k, String(v)));
+        if (text !== undefined) e.textContent = text;
+        return e;
+      }
+
+      /* ── バイオリンプロット (Age) ── */
+      function drawViolin(d) {
+        const svg = document.getElementById('violinSVG');
+        svg.innerHTML = '';
+        const cx = 100, yTop = 12, yBot = 160, maxHalf = 68;
+        const hist = d.age.hist, cens = d.age.centers;
+        const maxC = Math.max(...hist, 1);
+        const yS = age => yBot - (age / 100) * (yBot - yTop);
+        const hw = c => (c / maxC) * maxHalf;
+
+        // バイオリン形状（右側→左側で閉じる）
+        const rightPts = hist.map((c,i) => [cx + hw(c), yS(cens[i])]);
+        const leftPts  = [...hist].map((c,i) => [cx - hw(c), yS(cens[i])]).reverse();
+        const pts = [...rightPts, ...leftPts].map(([x,y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+        svg.appendChild(mk('polygon', { points:pts, fill:'#8cbce0', 'fill-opacity':'0.28',
+          stroke:'#8cbce0', 'stroke-width':'1.5', 'stroke-linejoin':'round' }));
+
+        // 中心破線
+        svg.appendChild(mk('line', { x1:cx, y1:yTop, x2:cx, y2:yBot,
+          stroke:'#ccc', 'stroke-width':'1', 'stroke-dasharray':'3,3' }));
+
+        // IQR ボックス
+        const q1y = yS(d.age.q1), q3y = yS(d.age.q3), medy = yS(d.age.median);
+        svg.appendChild(mk('rect', { x:cx-6, y:q3y, width:12, height:q1y-q3y,
+          fill:'#8cbce0', 'fill-opacity':'0.85', rx:'2' }));
+        // 中央値線
+        svg.appendChild(mk('line', { x1:cx-10, y1:medy, x2:cx+10, y2:medy,
+          stroke:'white', 'stroke-width':'2.5' }));
+
+        // Y 軸
+        svg.appendChild(mk('line', { x1:22, y1:yTop, x2:22, y2:yBot+2, stroke:'#ddd', 'stroke-width':'1' }));
+        [0,20,40,60,80,100].forEach(age => {
+          const y = yS(age);
+          svg.appendChild(mk('line', { x1:18, y1:y, x2:24, y2:y, stroke:'#bbb', 'stroke-width':'1' }));
+          svg.appendChild(mk('text', { x:15, y:y+4, 'text-anchor':'end', 'font-size':'9', fill:'#aaa' }, String(age)));
+        });
+
+        // 統計ラベル
+        svg.appendChild(mk('text', { x:cx, y:191, 'text-anchor':'middle', 'font-size':'9.5', fill:'#888' },
+          `中央値 ${d.age.median}　IQR ${d.age.q1}–${d.age.q3}`));
+      }
+
+      /* ── 箱ひげ図 (TTT) ── */
+      function drawBoxPlot(d) {
+        const svg = document.getElementById('boxSVG');
+        svg.innerHTML = '';
+        const cy = 50, xL = 22, xR = 186, boxH = 22;
+        const xS = v => xL + (v / 200) * (xR - xL);
+        const col = '#9b7fd5';
+        const { min, q1, median, q3, max } = d.ttt;
+
+        // X 軸
+        svg.appendChild(mk('line', { x1:xL, y1:cy+boxH/2+10, x2:xR, y2:cy+boxH/2+10,
+          stroke:'#ddd', 'stroke-width':'1' }));
+        [0,50,100,150,200].forEach(v => {
+          const x = xS(v);
+          svg.appendChild(mk('line', { x1:x, y1:cy+boxH/2+10, x2:x, y2:cy+boxH/2+15,
+            stroke:'#bbb', 'stroke-width':'1' }));
+          svg.appendChild(mk('text', { x, y:cy+boxH/2+24, 'text-anchor':'middle',
+            'font-size':'9', fill:'#aaa' }, String(v)));
+        });
+
+        // ひげ
+        svg.appendChild(mk('line', { x1:xS(min), y1:cy, x2:xS(q1), y2:cy,
+          stroke:col, 'stroke-width':'1.5', 'stroke-dasharray':'3,2' }));
+        svg.appendChild(mk('line', { x1:xS(q3), y1:cy, x2:xS(max), y2:cy,
+          stroke:col, 'stroke-width':'1.5', 'stroke-dasharray':'3,2' }));
+        // ひげキャップ
+        [min, max].forEach(v => svg.appendChild(mk('line', {
+          x1:xS(v), y1:cy-10, x2:xS(v), y2:cy+10, stroke:col, 'stroke-width':'1.5' })));
+
+        // ボックス
+        svg.appendChild(mk('rect', { x:xS(q1), y:cy-boxH/2, width:xS(q3)-xS(q1), height:boxH,
+          fill:col, 'fill-opacity':'0.25', stroke:col, 'stroke-width':'1.5', rx:'3' }));
+        // 中央値線
+        svg.appendChild(mk('line', { x1:xS(median), y1:cy-boxH/2, x2:xS(median), y2:cy+boxH/2,
+          stroke:col, 'stroke-width':'2.5' }));
+
+        // 統計ラベル
+        svg.appendChild(mk('text', { x:104, y:134, 'text-anchor':'middle', 'font-size':'9.5', fill:'#888' },
+          `中央値 ${median}　IQR ${q1}–${q3}`));
+      }
+
+      /* ── Chart.js 共通設定 ── */
+      const BASE_OPT = {
+        responsive:true, maintainAspectRatio:false, animation:false,
+        plugins:{ legend:{ display:false } },
+      };
+      const GRID_COLOR = '#f0f0f0';
+
+      /* ── Chart.js 初期化 ── */
+      let dSex, dOutcome, dMech, dSev;
+
+      function initCharts(d) {
+        const n = d.n;
+
+        // Sex（横棒 %）
+        dSex = new Chart(document.getElementById('dSexChart'), {
+          type:'bar',
+          data:{ labels:['Male','Female'],
+            datasets:[{ data:[+(d.sex.Male/n*100).toFixed(1), +(d.sex.Female/n*100).toFixed(1)],
+              backgroundColor:['#5b9bd5bb','#f08080bb'],
+              borderColor:['#5b9bd5','#f08080'], borderWidth:1.5, borderRadius:5 }] },
+          options:{ ...BASE_OPT, indexAxis:'y',
+            scales:{ x:{ max:100, ticks:{ font:{size:10}, callback:v=>v+'%' }, grid:{color:GRID_COLOR} },
+                     y:{ ticks:{ font:{size:11} } } } }
+        });
+
+        // Outcome（縦棒 %）
+        dOutcome = new Chart(document.getElementById('dOutcomeChart'), {
+          type:'bar',
+          data:{ labels:['Alive','Dead'],
+            datasets:[{ data:[+(d.outcome.Alive/n*100).toFixed(1), +(d.outcome.Dead/n*100).toFixed(1)],
+              backgroundColor:['#50a064bb','#d94f4fbb'],
+              borderColor:['#50a064','#d94f4f'], borderWidth:1.5, borderRadius:5 }] },
+          options:{ ...BASE_OPT,
+            scales:{ y:{ max:100, ticks:{ font:{size:10}, callback:v=>v+'%' }, grid:{color:GRID_COLOR} },
+                     x:{ ticks:{ font:{size:11} } } } }
+        });
+
+        // Mechanism（横棒 件数）
+        dMech = new Chart(document.getElementById('dMechChart'), {
+          type:'bar',
+          data:{ labels:MECH_LABELS,
+            datasets:[{ data:MECH_ORDER.map(m => d.mechanism[m]),
+              backgroundColor:MECH_COLORS.map(c=>c+'bb'),
+              borderColor:MECH_COLORS, borderWidth:1.5, borderRadius:4 }] },
+          options:{ ...BASE_OPT, indexAxis:'y',
+            scales:{ x:{ ticks:{ font:{size:9} }, grid:{color:GRID_COLOR} },
+                     y:{ ticks:{ font:{size:9} } } } }
+        });
+
+        // Severity（ヒストグラム）
+        dSev = new Chart(document.getElementById('dSevChart'), {
+          type:'bar',
+          data:{ labels:d.severity.centers.map(v=>v.toFixed(0)),
+            datasets:[{ data:d.severity.hist,
+              backgroundColor:'#e8b84bbb', borderColor:'#e8b84b',
+              borderWidth:1, borderRadius:2, barPercentage:1.0, categoryPercentage:1.0 }] },
+          options:{ ...BASE_OPT,
+            scales:{ x:{ ticks:{ maxTicksLimit:6, font:{size:9} }, grid:{display:false} },
+                     y:{ ticks:{ font:{size:9} }, grid:{color:GRID_COLOR} } },
+            plugins:{ ...BASE_OPT.plugins,
+              annotation:{ annotations:{
+                medLine:{ type:'line', xMin:d.severity.median, xMax:d.severity.median,
+                  borderColor:'#c08000', borderWidth:2, borderDash:[4,3],
+                  label:{ content:'中央値', display:false } }
+              }} }
+          }
+        });
+      }
+
+      function updateCharts(d) {
+        const n = d.n;
+        dSex.data.datasets[0].data = [+(d.sex.Male/n*100).toFixed(1), +(d.sex.Female/n*100).toFixed(1)];
+        dSex.update('none');
+
+        dOutcome.data.datasets[0].data = [+(d.outcome.Alive/n*100).toFixed(1), +(d.outcome.Dead/n*100).toFixed(1)];
+        dOutcome.update('none');
+
+        dMech.data.datasets[0].data = MECH_ORDER.map(m => d.mechanism[m]);
+        dMech.update('none');
+
+        dSev.data.datasets[0].data = d.severity.hist;
+        dSev.update('none');
+      }
+
+      /* ── トグル ── */
+      window.updateDash = function(group) {
+        const d = STATS[group];
+        Object.entries(BTN_MAP).forEach(([g, id]) =>
+          document.getElementById(id).classList.toggle('on-dash', g === group));
+        drawViolin(d);
+        drawBoxPlot(d);
+        updateCharts(d);
+      };
+
+      /* ── 初期化 ── */
+      const initD = STATS['Overall'];
+      drawViolin(initD);
+      drawBoxPlot(initD);
+      initCharts(initD);
+    })();
+
+
+  </script>
+</body>
+</html>
