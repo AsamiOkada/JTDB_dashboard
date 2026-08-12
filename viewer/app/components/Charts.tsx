@@ -303,41 +303,48 @@ export function ProcTrendChart({ data }: { data: any[] }) {
 // ===== 16. Forest Plot（SVG） =====
 export function ForestPlotChart({ data }: { data: any[] }) {
   if (!data || data.length === 0) return <div className="text-gray-400 text-sm p-4">データなし</div>;
-  const W = 700, rowH = 44, headerH = 32, footerH = 56;
+
+  // 列位置定義（テキストエリアを広く確保）
+  const COL = { inst: 12, n: 160, obs: 210, exp: 258, oe: 310 };
+  // プロット領域
+  const plotX0 = 470, plotX1 = 820;
+  const W = 860, rowH = 44, headerH = 36, footerH = 56;
   const H = headerH + data.length * rowH + footerH;
-  const plotX0 = 370, plotX1 = 680, plotW = plotX1 - plotX0;
-  const xMin = 0.2, xMax = 2.5;
-  const xScale = (v: number) => plotX0 + ((v - xMin) / (xMax - xMin)) * plotW;
-  const NS = "http://www.w3.org/2000/svg";
+  const xMin = 0.0, xMax = 3.0;
+  const xScale = (v: number) => plotX0 + ((Math.min(v, xMax) - xMin) / (xMax - xMin)) * (plotX1 - plotX0);
 
   return (
     <div className="overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", fontFamily: "'Hiragino Sans', sans-serif" }}>
         {/* ヘッダー */}
-        {[
-          [12, "施設", "start"], [215, "n", "middle"], [265, "観察死亡", "middle"],
-          [315, "予測死亡", "middle"], [347, "OE比(95%CI)", "middle"], [xScale(1.0), "OE ratio", "middle"],
-        ].map(([x, t, a], i) => (
-          <text key={i} x={x as number} y={20} textAnchor={a as "start" | "middle" | "end"} fontSize={11} fontWeight={700} fill="#666">{t as string}</text>
+        {([
+          [COL.inst, "施設", "start"],
+          [COL.n,    "n",    "middle"],
+          [COL.obs,  "観察死亡", "middle"],
+          [COL.exp,  "予測死亡", "middle"],
+          [COL.oe,   "OE比 (95%CI)", "start"],
+          [xScale(1.0), "OE ratio", "middle"],
+        ] as [number, string, "start"|"middle"|"end"][]).map(([x, t, a], i) => (
+          <text key={i} x={x} y={24} textAnchor={a} fontSize={11} fontWeight={700} fill="#666">{t}</text>
         ))}
-        <line x1={0} y1={26} x2={W} y2={26} stroke="#dde3ec" strokeWidth={1.5} />
+        <line x1={0} y1={30} x2={W} y2={30} stroke="#dde3ec" strokeWidth={1.5} />
         {/* 参照線 OE=1 */}
-        <line x1={xScale(1)} y1={26} x2={xScale(1)} y2={H - footerH} stroke="#aaa" strokeWidth={1.5} strokeDasharray="5,4" />
+        <line x1={xScale(1)} y1={30} x2={xScale(1)} y2={H - footerH} stroke="#aaa" strokeWidth={1.5} strokeDasharray="5,4" />
 
         {/* データ行 */}
         {data.map((h, i) => {
           const cy = headerH + i * rowH + rowH / 2;
           const col = h.oe >= 1.0 ? "#d94f4f" : "#3ca85a";
           const dSz = Math.min(Math.sqrt(h.n) / 10, 10);
-          const x1 = xScale(h.ciLo), x2 = xScale(h.ciHi), xM = xScale(h.oe);
+          const x1 = xScale(h.ciLo), x2 = Math.min(xScale(h.ciHi), plotX1), xM = xScale(h.oe);
           return (
             <g key={i}>
               <rect x={0} y={headerH + i * rowH} width={W} height={rowH} fill={i % 2 === 0 ? "#f7fafd" : "white"} />
-              <text x={12} y={cy + 4} fontSize={11} fill="#1a3a5c" fontWeight={600}>{h.inst}</text>
-              <text x={215} y={cy + 4} textAnchor="middle" fontSize={11} fill="#555">{h.n}</text>
-              <text x={265} y={cy + 4} textAnchor="middle" fontSize={11} fill="#555">{h.obs}</text>
-              <text x={315} y={cy + 4} textAnchor="middle" fontSize={11} fill="#555">{h.exp}</text>
-              <text x={347} y={cy + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={col}>{h.oe} ({h.ciLo}–{h.ciHi})</text>
+              <text x={COL.inst} y={cy + 4} fontSize={11} fill="#1a3a5c" fontWeight={600}>{h.inst}</text>
+              <text x={COL.n}    y={cy + 4} textAnchor="middle" fontSize={11} fill="#555">{h.n}</text>
+              <text x={COL.obs}  y={cy + 4} textAnchor="middle" fontSize={11} fill="#555">{h.obs}</text>
+              <text x={COL.exp}  y={cy + 4} textAnchor="middle" fontSize={11} fill="#555">{h.exp}</text>
+              <text x={COL.oe}   y={cy + 4} textAnchor="start"  fontSize={11} fontWeight={600} fill={col}>{h.oe} ({h.ciLo}–{h.ciHi})</text>
               <line x1={x1} y1={cy} x2={x2} y2={cy} stroke={col} strokeWidth={2} />
               <line x1={x1} y1={cy - 6} x2={x1} y2={cy + 6} stroke={col} strokeWidth={1.5} />
               <line x1={x2} y1={cy - 6} x2={x2} y2={cy + 6} stroke={col} strokeWidth={1.5} />
@@ -348,15 +355,15 @@ export function ForestPlotChart({ data }: { data: any[] }) {
 
         {/* X軸 */}
         <line x1={plotX0} y1={H - footerH} x2={plotX1} y2={H - footerH} stroke="#ccc" strokeWidth={1.5} />
-        {[0.5, 0.75, 1.0, 1.5, 2.0].map((v) => (
+        {[0.5, 1.0, 1.5, 2.0, 2.5].map((v) => (
           <g key={v}>
             <line x1={xScale(v)} y1={H - footerH} x2={xScale(v)} y2={H - footerH + 5} stroke="#bbb" strokeWidth={1} />
             <text x={xScale(v)} y={H - footerH + 16} textAnchor="middle" fontSize={10} fill="#999">{v}</text>
           </g>
         ))}
         {/* 凡例 */}
-        {[["#d94f4f", "OE ≥ 1.0（予測より高い）"], ["#3ca85a", "OE < 1.0（予測より低い）"]].map(([c, label], i) => {
-          const lx = plotX0 + 8 + i * 190;
+        {([["#d94f4f", "OE ≥ 1.0（予測より高い）"], ["#3ca85a", "OE < 1.0（予測より低い）"]] as [string,string][]).map(([c, label], i) => {
+          const lx = plotX0 + 8 + i * 200;
           const ly = H - 14;
           return (
             <g key={i}>
